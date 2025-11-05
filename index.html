@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" type="text/css" href="style.css">
+  <title>Upload de Imagem</title>
+</head>
+<body>
+<scrip src="script.js"></script>
+  <div>
+    <h1>Conversor de imagem para HTML</h1>
+  </div>
+  <main class="card" role="main" aria-labelledby="t">
+    <h1 id="t" class="title">Enviar imagem</h1>
+    <p class="subtitle">Selecione uma foto e veja a prévia antes de enviar.</p>
+
+    <!-- label com FOR abre o input (sem JS extra) -->
+    <label class="drop" id="dropZone" for="fileInput" tabindex="0" aria-controls="fileInput">
+      <strong>Clique para escolher</strong><br>
+      <span style="color:var(--muted)">ou arraste a imagem para cá</span>
+    </label>
+    <input type="file" id="fileInput" accept="image/*" />
+
+    <section class="preview" id="preview">
+      <img id="previewImg" class="thumb" alt="Prévia da imagem" />
+      <div class="meta">
+        <span id="fileName" class="filename"></span>
+        <span id="fileSize" class="filename"></span>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button type="button" class="btn btn-secondary" id="btnClear">Limpar</button>
+      <button type="button" class="btn btn-primary" id="btnSend" disabled>Enviar</button>
+    </div>
+  </main>
+   <div>
+        <h1 class="title">Desenvolvido por Pedro H. Terra</h1>
+    </div >
+
+  <script>
+    const fileInput  = document.getElementById('fileInput');
+    const dropZone   = document.getElementById('dropZone');
+    const preview    = document.getElementById('preview');
+    const previewImg = document.getElementById('previewImg');
+    const fileNameEl = document.getElementById('fileName');
+    const fileSizeEl = document.getElementById('fileSize');
+    const btnSend    = document.getElementById('btnSend');
+    const btnClear   = document.getElementById('btnClear');
+
+    // ---- drag & drop (sem clique programático) ----
+    ['dragenter','dragover'].forEach(ev =>
+      dropZone.addEventListener(ev, e => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect='copy';
+        dropZone.style.borderColor='#64748b';
+      })
+    );
+    ['dragleave','drop'].forEach(ev =>
+      dropZone.addEventListener(ev, e => {
+        e.preventDefault();
+        dropZone.style.borderColor='var(--dash)';
+      })
+    );
+    dropZone.addEventListener('drop', e => {
+      const file = e.dataTransfer.files?.[0];
+      if(file && file.type.startsWith('image/')) showPreview(file);
+    });
+
+    // mudança via input
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      if(file) showPreview(file); else clearAll();
+    });
+
+    // helpers
+    function showPreview(file){
+      const reader = new FileReader();
+      reader.onload = e => {
+        previewImg.src = e.target.result;
+        preview.style.display = 'grid';
+        fileNameEl.textContent = file.name;
+        fileSizeEl.textContent = (file.size/1024).toFixed(1) + ' KB';
+        btnSend.disabled = false;
+      };
+      reader.readAsDataURL(file);
+    }
+    function clearAll(){
+      fileInput.value = '';
+      preview.style.display = 'none';
+      previewImg.src = '';
+      fileNameEl.textContent = '';
+      fileSizeEl.textContent = '';
+      btnSend.disabled = true;
+    }
+    btnClear.addEventListener('click', clearAll);
+
+    // === ENVIAR PARA O IMGBB API ===
+btnSend.addEventListener('click', async () => {
+  const file = fileInput.files[0];
+  if (!file) return alert('Selecione uma imagem primeiro.');
+
+  // Chave de API do ImgBB fornecida pelo usuário
+  const IMGBB_API_KEY = "4dddbbe9c347ab4ce9d1db6ffc057e4d";
+  const IMGBB_UPLOAD_URL = `https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`;
+
+  // Converte o arquivo para Base64
+  const toBase64 = file => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result.split(',')[1]); // Pega apenas a string Base64
+    reader.onerror = error => reject(error);
+  });
+
+  // desabilita o botão enquanto envia
+  btnSend.disabled = true;
+  btnSend.textContent = "Enviando...";
+
+  try {
+    const base64Image = await toBase64(file);
+
+    // Cria o pacote para o ImgBB
+    const formData = new FormData();
+    formData.append("image", base64Image);
+    formData.append("name", file.name.split('.')[0]); // Usa o nome do arquivo como nome da imagem
+
+    // Envia para o ImgBB
+    const response = await fetch(IMGBB_UPLOAD_URL, {
+      method: "POST",
+      body: formData
+    });
+
+    if (!response.ok) throw new Error("Erro HTTP: " + response.status);
+    const data = await response.json();
+
+    if (data.success) {
+      const url = data.data.url;
+      const displayUrl = data.data.display_url;
+      const title = data.data.title;
+
+      // Formatação do HTML solicitada pelo usuário
+      const htmlCode = `
+<a href="${url}">
+<img src="${displayUrl}" alt="${title}" border="0"></a><br>
+<td style="vertical-align: bottom;">
+ <span style="font-size: 10px; font-weight: 700;line-height: 11px; color: #000000;">
+ Desacelere. Seu bem maior é a vida.
+ </span>
+</td>
+`;
+
+      // Exibe o código HTML para o usuário
+      console.log("Código HTML Gerado:", htmlCode);
+      alert("Upload feito com sucesso! O código HTML foi copiado para o console do navegador.");
+
+      navigator.clipboard.writeText(htmlCode);
+
+    } else {
+      alert("Upload feito, mas o ImgBB não retornou sucesso.");
+      console.log("Resposta do ImgBB:", data);
+    }
+
+  } catch (err) {
+    console.error(err);
+    alert("Erro ao enviar imagem: " + err.message);
+  } finally {
+    btnSend.disabled = false;
+    btnSend.textContent = "Enviar";
+  }
+});
+  </script>
+</body>
+</html>
